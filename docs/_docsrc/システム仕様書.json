@@ -1,0 +1,2110 @@
+{
+ "system": "リナックスクエスト ～カーネルとディストリの中をのぞく～",
+ "doc": "システム仕様書",
+ "subtitle": "C# WinForms (.NET 10・外部パッケージなし) の 384×216 ドット絵エンジンで Linux カーネルとディストリを 9 ステージで解説し、WSL の読むだけの診断・実験と kernel.org / endoflife.date の取得で実物を見せるアプリ",
+ "out": "../システム仕様書.pdf",
+ "cover": [
+  [
+   "版数",
+   "第 1.0 版"
+  ],
+  [
+   "発行日",
+   "2026-10-25"
+  ],
+  [
+   "対象",
+   "LinuxQuest.exe 1.0.0 (LinuxQuest.App.csproj の Version)"
+  ],
+  [
+   "動作環境",
+   "Windows 10/11 x64・.NET 10 デスクトップランタイム (実機ラボは WSL2、最新情報はインターネット接続があれば使える)"
+  ]
+ ],
+ "history": [
+  [
+   "第 1.0 版",
+   "2026-10-25",
+   "初版"
+  ]
+ ],
+ "chapters": [
+  {
+   "title": "システム概要",
+   "sections": [
+    {
+     "title": "目的と範囲",
+     "blocks": [
+      {
+       "items": [
+        [
+         "目的",
+         "Linux カーネルと主要ディストリビューションの動きを、ドット絵とクイズで学べるようにする。この PC の WSL での実測と、公開されている最新の版を台詞に差し込み、実物で確かめられるようにする"
+        ],
+        [
+         "対象業務",
+         "個人の学習 (カーネルの仕組み・ディストリの違いの理解)"
+        ],
+        [
+         "利用者",
+         "1 台の Windows PC を使う個人。認証・利用者管理は無い"
+        ],
+        [
+         "範囲",
+         "9 ステージ 57 コマの解説・クイズ 27 問・用語 41 語・ディストリ図鑑 10 件・進み具合の保存・実機ラボ (診断 1 種と実験 8 種、7 タブ)・最新情報の取得・自動撮影"
+        ],
+        [
+         "対象外",
+         "ディストリの設定変更・パッケージ導入、最新情報の保存、データベース"
+        ],
+        [
+         "前提",
+         ".NET 10 デスクトップランタイム。実機ラボは WSL2、最新情報はインターネット接続。無い場合は埋め込みの控えで動く"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "システム構成",
+   "sections": [
+    {
+     "title": "構成図",
+     "blocks": [
+      {
+       "diagram": "<svg xmlns='http://www.w3.org/2000/svg' width='660' height='316' viewBox='0 0 660 316' font-family='Yu Gothic UI' font-size='10.5'><rect x='4' y='10' width='652' height='66' rx='6' fill='#f3f7f5' stroke='#1b7a5a'/><text x='12' y='26' font-weight='bold' fill='#1b7a5a'>画面 (App)</text><rect x='140' y='18' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='200' y='41' text-anchor='middle'>GameForm</text><text x='200' y='53' text-anchor='middle'>(384×216 を整数倍)</text><rect x='268' y='18' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='327' y='35' text-anchor='middle'>Scenes</text><text x='327' y='47' text-anchor='middle'>(タイトル・マップ・ステージ・クイズ</text><text x='327' y='59' text-anchor='middle'>結果・ずかん・図鑑・ラボ・最新情報)</text><rect x='395' y='18' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='455' y='41' text-anchor='middle'>Art/StageArt</text><text x='455' y='53' text-anchor='middle'>(57 場面の描画)</text><rect x='522' y='18' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='582' y='41' text-anchor='middle'>Engine</text><text x='582' y='53' text-anchor='middle'>(PixelCanvas・Ui・Sfx)</text><rect x='4' y='84' width='652' height='66' rx='6' fill='#f3f7f5' stroke='#1b7a5a'/><text x='12' y='100' font-weight='bold' fill='#1b7a5a'>中核 (Core)</text><rect x='140' y='92' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='200' y='115' text-anchor='middle'>Content</text><text x='200' y='127' text-anchor='middle'>(StageCatalog・LabFacts)</text><rect x='268' y='92' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='327' y='115' text-anchor='middle'>Game</text><text x='327' y='127' text-anchor='middle'>(GameProgress)</text><rect x='395' y='92' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='455' y='115' text-anchor='middle'>Knowledge</text><text x='455' y='127' text-anchor='middle'>(KernelFacts・DistroCatalog)</text><rect x='522' y='92' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='582' y='115' text-anchor='middle'>Pixel</text><text x='582' y='127' text-anchor='middle'>(Palette・Sprites)</text><rect x='4' y='158' width='652' height='66' rx='6' fill='#f3f7f5' stroke='#1b7a5a'/><text x='12' y='174' font-weight='bold' fill='#1b7a5a'>実機ラボ・最新情報</text><rect x='140' y='166' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='200' y='189' text-anchor='middle'>Lab/WslRunner</text><text x='200' y='201' text-anchor='middle'>(wsl.exe)</text><rect x='268' y='166' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='327' y='189' text-anchor='middle'>Lab/ProbeScript</text><text x='327' y='201' text-anchor='middle'>(診断・実験 8 種)</text><rect x='395' y='166' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='455' y='189' text-anchor='middle'>Lab/LabSnapshot</text><text x='455' y='201' text-anchor='middle'>(lab.json・控え)</text><rect x='522' y='166' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='582' y='189' text-anchor='middle'>Live/LiveFetcher</text><text x='582' y='201' text-anchor='middle'>(HttpClient・控え)</text><rect x='4' y='232' width='652' height='66' rx='6' fill='#f3f7f5' stroke='#1b7a5a'/><text x='12' y='248' font-weight='bold' fill='#1b7a5a'>外部</text><rect x='140' y='240' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='200' y='263' text-anchor='middle'>wsl.exe</text><text x='200' y='275' text-anchor='middle'>(-l -q / -d X -u root)</text><rect x='268' y='240' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='327' y='263' text-anchor='middle'>WSL2 VM</text><text x='327' y='275' text-anchor='middle'>(各ディストリ)</text><rect x='395' y='240' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='455' y='263' text-anchor='middle'>kernel.org</text><text x='455' y='275' text-anchor='middle'>endoflife.date</text><rect x='522' y='240' width='120' height='50' rx='4' fill='#ffffff' stroke='#7b8794'/><text x='582' y='257' text-anchor='middle'>%APPDATA%\\</text><text x='582' y='269' text-anchor='middle'>LinuxQuest</text><text x='582' y='281' text-anchor='middle'>(progress・lab.json)</text></svg>",
+       "cap": "システム構成",
+       "desc": "WinForms の画面層が Core の台本・進み具合・知識データを使って描く。実機ラボは WslRunner が wsl.exe にシェルスクリプトを標準入力で渡し、出力 (key=value) を ProbeResult で読み、lab.json に保存する。最新情報は LiveFetcher が HttpClient で kernel.org と endoflife.date の JSON を取る (保存しない)。"
+      }
+     ]
+    },
+    {
+     "title": "技術スタック",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "項目",
+         "内容"
+        ],
+        "rows": [
+         [
+          "言語",
+          "C# (Nullable 有効・ImplicitUsings)"
+         ],
+         [
+          "フレームワーク",
+          ".NET 10。App は net10.0-windows (WinForms)、Core は net10.0"
+         ],
+         [
+          "外部パッケージ",
+          "なし (NuGet 不使用。テストも自前のランナー)"
+         ],
+         [
+          "描画",
+          "System.Drawing (GDI+)。ＭＳ ゴシックのアンチエイリアスなし描画でドット文字"
+         ],
+         [
+          "音",
+          "System.Media.SoundPlayer。矩形波の WAV をメモリ上で生成"
+         ],
+         [
+          "JSON",
+          "System.Text.Json"
+         ],
+         [
+          "HTTP",
+          "System.Net.Http.HttpClient (タイムアウト 15 秒・リダイレクト追従・User-Agent「LinuxQuest/1.0 (learning app)」)"
+         ],
+         [
+          "外部プロセス",
+          "wsl.exe、図鑑の出典を開く既定のブラウザー (ShellExecute)"
+         ],
+         [
+          "データベース",
+          "使わない"
+         ]
+        ],
+        "widths": [
+         "34mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "フォルダー構成",
+     "blocks": [
+      {
+       "code": "linux-kernel-quest\n├ LinuxQuest.slnx\n├ 起動.cmd               dist が無ければ publish してから起動\n├ dist\\                  発行済みの実行ファイル (LinuxQuest.exe ほか)\n├ docs\\                  調査メモ.md・screenshots (72 枚)・本書\n├ src\\LinuxQuest.Core    UI に依存しない部分 (Content・Game・Knowledge・Lab・Live・Pixel・Data)\n├ src\\LinuxQuest.App     WinForms (GameForm・Program・Shots・Engine・Scenes・Art)\n└ tests\\LinuxQuest.Tests 自前のテストランナー (57 件)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "機能仕様",
+   "sections": [
+    {
+     "title": "機能一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ID",
+         "機能",
+         "概要"
+        ],
+        "rows": [
+         [
+          "F-01",
+          "タイトル",
+          "メニュー 5 項目、実機ラボの状態と総得点"
+         ],
+         [
+          "F-02",
+          "ワールドマップ",
+          "9 ステージの選択・解放判定・★"
+         ],
+         [
+          "F-03",
+          "ステージ再生",
+          "57 コマのアニメーションと台詞"
+         ],
+         [
+          "F-04",
+          "台詞の差し込み",
+          "50 キーの値を LabFacts (実機ラボ + 最新情報) から"
+         ],
+         [
+          "F-05",
+          "クイズ",
+          "3 択 3 問・並べ替え・選び直し"
+         ],
+         [
+          "F-06",
+          "採点と記録",
+          "得点・★・最高点、progress.json"
+         ],
+         [
+          "F-07",
+          "用語ずかん",
+          "41 語"
+         ],
+         [
+          "F-08",
+          "ディストリ図鑑",
+          "10 ディストリ × 12 項目・出典 URL・未確認の印・出典をブラウザーで開く"
+         ],
+         [
+          "F-09",
+          "ディストリの列挙",
+          "wsl -l -q (UTF-16LE)、docker-desktop* を除く"
+         ],
+         [
+          "F-10",
+          "診断",
+          "読むだけの診断スクリプトを root で流す"
+         ],
+         [
+          "F-11",
+          "実験",
+          "8 種の実験 (fork・syscall・nice・pidns・uts・caps・maps・oom)"
+         ],
+         [
+          "F-12",
+          "ラボの結果の保存",
+          "控えからこの PC の結果へ切り替え (混ぜない)、lab.json"
+         ],
+         [
+          "F-13",
+          "ラボの表示",
+          "7 タブ (概要・カーネル・プロセス・メモリ・隔離・実験・比較)"
+         ],
+         [
+          "F-14",
+          "最新情報の取得",
+          "kernel.org releases.json と endoflife.date 8 製品。失敗分は控えで補う"
+         ],
+         [
+          "F-15",
+          "設定・画面保存・自動撮影",
+          "消音・文字速度・全画面・F12・--shots (72 画面)"
+         ]
+        ],
+        "widths": [
+         "14mm",
+         "34mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "処理概要",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ID",
+         "入力",
+         "処理",
+         "出力・例外"
+        ],
+        "rows": [
+         [
+          "F-02",
+          "キー・クリック",
+          "IsUnlocked(No) = No≤1 または前ステージがクリア済み",
+          "鍵なら Wrong 音"
+         ],
+         [
+          "F-04",
+          "台詞",
+          "Placeholders() を 1 回だけ作って保持 (ラボ・最新情報の更新時に作り直す)",
+          "取れない値は「(未取得)」"
+         ],
+         [
+          "F-08",
+          "O キー",
+          "最初の出典 URL を ShellExecute で開く (Headless では開かない)",
+          "失敗は Wrong 音"
+         ],
+         [
+          "F-09",
+          "なし",
+          "wsl.exe -l -q を 20 秒の制限で",
+          "無ければ空"
+         ],
+         [
+          "F-10",
+          "ディストリ名",
+          "wsl -d X -u root -- sh -s に Probe (LF・UTF-8)。制限 90 秒",
+          "end=ok が無ければ反映しない"
+         ],
+         [
+          "F-11",
+          "ディストリ名・実験番号",
+          "未診断なら先に診断。実験を root で制限 60 秒",
+          "時間切れは error=時間切れ"
+         ],
+         [
+          "F-14",
+          "Enter",
+          "releases.json と /api/<製品>.json (ubuntu・debian・fedora・rhel・almalinux・rocky-linux・opensuse・alpine-linux) を並行で取得",
+          "失敗した分は控えの値と Errors に理由"
+         ]
+        ],
+        "widths": [
+         "14mm",
+         "28mm",
+         "",
+         "40mm"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "画面仕様",
+   "sections": [
+    {
+     "title": "画面一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面 ID",
+         "クラス (ファイル)",
+         "役割"
+        ],
+        "rows": [
+         [
+          "SC-01",
+          "TitleScene",
+          "タイトル"
+         ],
+         [
+          "SC-02",
+          "MapScene",
+          "ワールドマップ"
+         ],
+         [
+          "SC-03",
+          "StageScene",
+          "ステージ"
+         ],
+         [
+          "SC-04",
+          "QuizScene",
+          "クイズ"
+         ],
+         [
+          "SC-05",
+          "ResultScene",
+          "結果"
+         ],
+         [
+          "SC-06",
+          "GlossaryScene",
+          "用語ずかん"
+         ],
+         [
+          "SC-07",
+          "DistroBookScene",
+          "ディストリ図鑑"
+         ],
+         [
+          "SC-08",
+          "LabScene",
+          "実機ラボ 7 タブ"
+         ],
+         [
+          "SC-09",
+          "LatestScene",
+          "最新情報"
+         ],
+         [
+          "SC-10",
+          "Ui.Help (Engine/Ui.cs)",
+          "操作説明"
+         ],
+         [
+          "-",
+          "GameForm (GameForm.cs)",
+          "唯一のウィンドウ"
+         ]
+        ],
+        "widths": [
+         "18mm",
+         "60mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "Scene のファイルは src/LinuxQuest.App/Scenes/<クラス名>.cs。画面遷移は機能説明書の 2.2 と同じ。"
+      }
+     ]
+    },
+    {
+     "title": "描画の規則",
+     "blocks": [
+      {
+       "p": "画面はすべて 384×216 ピクセルの PixelCanvas (System.Drawing の Bitmap) に描き、GameForm がクライアント領域に収まる最大の整数倍で拡大して中央に描く (NearestNeighbor 補間・余白は黒)。初期のクライアントサイズは 3 倍の 1152×648。"
+      },
+      {
+       "items": [
+        [
+         "タイマー",
+         "System.Windows.Forms.Timer の Interval 15ms (約 60fps)。1 回の経過時間は最大 0.1 秒に切り詰めて Game.Update に渡す"
+        ],
+        [
+         "フェード",
+         "画面切替は Game.Go で、Fade を 0→1→0 (1 秒あたり 4) で動かし、網点 (Dither) で黒く覆う。自動撮影・テスト (Headless) ではフェードしない"
+        ],
+        [
+         "文字",
+         "ＭＳ ゴシックをアンチエイリアスなしで描くドット文字。Normal 12px (全角 12・半角 6 ドット)、Small 10px (全角 10・半角 5 ドット)。行の高さ 14 / 11"
+        ],
+        [
+         "折り返し",
+         "PixelCanvas.Wrap: 幅で折り返し、行頭禁則の句読点・閉じ括弧はぶら下げる。英数字の単語は途中で切らない (長すぎる単語だけ切る)。収まらない文字列は Ellipsis で … を付けて切る"
+        ],
+        [
+         "会話窓",
+         "Ui.Dialog: (4,150) から 376×64 の窓。本文の幅 356 ドット・最大 3 行。話し手の名札を窓の上に重ね、全文を出し終えたら ▼ を点滅"
+        ],
+        [
+         "見出し帯",
+         "Ui.Hud: 上端 13 ドットの黒帯と 1 ドットの色線。左に画面名、右に状態"
+        ],
+        [
+         "ドット絵",
+         "SpriteBank の文字列 (16 進 1 文字 = パレット番号、'.' と空白は透明) から作る。描画時に色の置き換え (remap) と左右反転ができる"
+        ]
+       ],
+       "head": "項目"
+      },
+      {
+       "table": {
+        "head": [
+         "画面",
+         "主な座標 (キャンバス座標)"
+        ],
+        "rows": [
+         [
+          "タイトル",
+          "メニュー項目 y=78+15i (5 項目)"
+         ],
+         [
+          "マップ",
+          "ステージの丸 (28,112)(74,80)(112,116)(150,76)(190,112)(232,78)(268,116)(310,82)(352,112)"
+         ],
+         [
+          "ステージ",
+          "アニメーション y 14〜146、会話窓 y 150"
+         ],
+         [
+          "ディストリ図鑑",
+          "一覧 (2,16) 104×198・15 ドット間隔、詳細 (108,16) 274×198"
+         ],
+         [
+          "実機ラボ",
+          "ディストリ (2,16) 104×132、タブ y 16〜28、本文 (108,29) 274×119・10 行、状態 (2,150)"
+         ],
+         [
+          "最新情報",
+          "kernel.org (2,16) 160×132・10 行、endoflife.date (164,16) 218×132・8 行、状態 (2,150)"
+         ]
+        ],
+        "widths": [
+         "24mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "入力の検証規則",
+     "blocks": [
+      {
+       "items": [
+        [
+         "キー",
+         "Ctrl・Alt 付きは既定の処理に回し、それ以外はすべてゲームに渡す"
+        ],
+        [
+         "フェード中",
+         "キー・クリックを無視する (F1・F11・F12・M・+/- を除く)"
+        ],
+        [
+         "範囲",
+         "マップ 0〜8、図鑑 0〜9、ラボのディストリ 0〜件数-1、文字速度 10〜120"
+        ],
+        [
+         "多重実行",
+         "ラボ・最新情報とも実行中 (Busy) は新しい実行を受け付けない。Headless では WSL・ネットワークを使わない"
+        ]
+       ],
+       "head": "規則"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "データ仕様",
+   "sections": [
+    {
+     "title": "データベース",
+     "blocks": [
+      {
+       "p": "データベースは使わない。保存データは progress.json と lab.json。台本・知識データはソースコード、ラボの控えは埋め込みリソース (lab-snapshot.json)、最新情報の控えは C# のソース (Live/LiveSnapshotData.cs) に持つ。"
+      }
+     ]
+    },
+    {
+     "title": "progress.json (進み具合)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "既定",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Stages",
+          "辞書 int → StageRecord",
+          "空",
+          "ステージ番号ごとの記録"
+         ],
+         [
+          "Stages[n].Cleared",
+          "bool",
+          "false",
+          "クリア済みか"
+         ],
+         [
+          "Stages[n].BestScore",
+          "int",
+          "0",
+          "最高点 (0〜450)"
+         ],
+         [
+          "Stages[n].BestCorrect",
+          "int",
+          "0",
+          "最高の一発正解数"
+         ],
+         [
+          "Muted",
+          "bool",
+          "false",
+          "効果音を消す"
+         ],
+         [
+          "TextSpeed",
+          "int",
+          "40",
+          "文字/秒 (10〜120)"
+         ]
+        ],
+        "widths": [
+         "40mm",
+         "36mm",
+         "14mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "場所は %APPDATA%\\LinuxQuest\\progress.json。"
+      }
+     ]
+    },
+    {
+     "title": "lab.json / lab-snapshot.json",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "項目",
+         "型",
+         "説明"
+        ],
+        "rows": [
+         [
+          "CapturedAt",
+          "DateTime",
+          "最後に反映した時刻"
+         ],
+         [
+          "Machine",
+          "string",
+          "「この PC」または「作者の PC (Intel N95 / WSL2)」"
+         ],
+         [
+          "Results[].Distro / CapturedAt",
+          "string / DateTime",
+          "ディストリ名と診断時刻"
+         ],
+         [
+          "Results[].Values",
+          "辞書",
+          "診断の key=value (次節)"
+         ],
+         [
+          "Results[].Experiments",
+          "辞書 string → string[]",
+          "実験 ID → 出力の key=value 行"
+         ]
+        ],
+        "widths": [
+         "44mm",
+         "40mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "この PC の結果は %APPDATA%\\LinuxQuest\\lab.json。無ければ控え (2026-10-09 取得、4 ディストリ・各 60 項目・全 8 実験) を使う。控えではホスト名を「(省略)」、UTS 実験の外のホスト名を「(ホスト名)」に置き換えてある。"
+      }
+     ]
+    },
+    {
+     "title": "診断スクリプトの出力項目",
+     "blocks": [
+      {
+       "p": "1 行 1 項目の key=value。"
+      },
+      {
+       "table": {
+        "head": [
+         "キー",
+         "取り方"
+        ],
+        "rows": [
+         [
+          "os.id / os.like / os.name / os.version",
+          "/etc/os-release"
+         ],
+         [
+          "kernel.release / kernel.machine / kernel.version / kernel.cmdline",
+          "uname -r・-m、/proc/version、/proc/cmdline"
+         ],
+         [
+          "pid1 / pid1.exe / pid2",
+          "/proc/1/comm・readlink /proc/1/exe・/proc/2/comm"
+         ],
+         [
+          "systemd / libc",
+          "systemctl --version の 1 行目 / ldd --version の 1 行目"
+         ],
+         [
+          "pkg / pkg.count",
+          "apt・dnf・yum・zypper・pacman・apk・rpm・dpkg のうちあるもの / dpkg-query・rpm -qa・pacman -Q・apk info の数と道具名"
+         ],
+         [
+          "coreutils / shell",
+          "readlink -f $(command -v ls) / readlink -f /bin/sh"
+         ],
+         [
+          "cgroup.fs / cgroup.controllers / cgroup.self",
+          "stat -fc %T /sys/fs/cgroup / cgroup.controllers / /proc/self/cgroup"
+         ],
+         [
+          "lsm / selinux / apparmor",
+          "/sys/kernel/security/lsm / getenforce / /sys/module/apparmor/parameters/enabled"
+         ],
+         [
+          "pagesize / mem",
+          "getconf PAGESIZE / /proc/meminfo の MemTotal・MemAvailable・Cached・SwapTotal・AnonPages・PageTables"
+         ],
+         [
+          "cpu.count / cpu.model",
+          "/proc/cpuinfo"
+         ],
+         [
+          "root.fs / mounts / filesystems",
+          "/ のファイルシステム / マウントの種類別の数 (上位 8) / /proc/filesystems (nodev 以外)"
+         ],
+         [
+          "pid.max / swappiness / overcommit / thp",
+          "/proc/sys/kernel/pid_max・vm/swappiness・vm/overcommit_memory・transparent_hugepage/enabled"
+         ],
+         [
+          "modules / ns",
+          "/proc/modules の名前 / /proc/self/ns の種類"
+         ],
+         [
+          "procs / kthreads / states",
+          "プロセス数 / 親が PID 2 のもの (カーネルスレッド) の数 / 状態文字ごとの数"
+         ],
+         [
+          "uptime / loadavg",
+          "/proc/uptime / /proc/loadavg"
+         ],
+         [
+          "syscall.self",
+          "/proc/self/syscall"
+         ],
+         [
+          "status",
+          "/proc/self/status の Name・State・Pid・PPid・Threads・VmRSS・voluntary/nonvoluntary_ctxt_switches・CapEff"
+         ],
+         [
+          "maps / maps.count",
+          "/proc/self/maps の 範囲 権限 名前 (40 行まで) / 行数"
+         ],
+         [
+          "sched",
+          "/proc/self/sched の se.vruntime・se.vlag・se.slice・se.deadline・se.sum_exec_runtime・nr_switches・policy・prio"
+         ],
+         [
+          "oom / ns.pid",
+          "oom_score と oom_score_adj / readlink /proc/self/ns/pid"
+         ],
+         [
+          "net.ifaces / net.cc / net.cc.avail / net.listen / net.qdisc",
+          "/proc/net/dev のインターフェース / tcp_congestion_control と選べるもの / /proc/net/tcp・tcp6 の LISTEN 数 / default_qdisc"
+         ],
+         [
+          "cfg / cfg.count",
+          "/proc/config.gz の主な設定 (PREEMPT 系・HZ・SCHED_CLASS_EXT・RUST・BPF_SYSCALL・IO_URING・LRU_GEN・SELinux・AppArmor・Landlock・BPF_LSM・CGROUPS・NF_TABLES・MODULES・EFI_STUB・BLK_DEV_INITRD・FQ_CODEL) / =y の数"
+         ],
+         [
+          "dmesg",
+          "dmesg の先頭 600 行から主な行 (Linux version・Command line・Memory・smpboot・initrd・EXT4・clocksource・PF_INET・systemd[1] など) を 14 行"
+         ],
+         [
+          "boot.time / services",
+          "systemd-analyze の 1 行目 / 動作中のサービス数"
+         ],
+         [
+          "hostname",
+          "hostname (控えでは「(省略)」に置き換える)"
+         ],
+         [
+          "end",
+          "最後まで流れたら ok"
+         ]
+        ],
+        "widths": [
+         "56mm",
+         ""
+        ]
+       }
+      }
+     ],
+     "break": true
+    },
+    {
+     "title": "実験の出力項目",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "実験",
+         "キー"
+        ],
+        "rows": [
+         [
+          "fork",
+          "parent・child (child=PID ppid=親) × 5"
+         ],
+         [
+          "syscall",
+          "self × 2・waiting_parent・sleeping"
+         ],
+         [
+          "nice",
+          "nice0_ns・nice10_ns・nice0_sw・error"
+         ],
+         [
+          "pidns",
+          "outer_pid・outer_procs・inner_pid・inner_procs・error"
+         ],
+         [
+          "uts",
+          "outer_before・inner・outer_after・error"
+         ],
+         [
+          "caps",
+          "root・nobody (CapEff の 16 進)"
+         ],
+         [
+          "maps",
+          "map (範囲 権限 名前) の繰り返し"
+         ],
+         [
+          "oom",
+          "oom (PID 名前 score adj) × 3"
+         ]
+        ],
+        "widths": [
+         "24mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "最新情報 (LiveSnapshot)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "型",
+         "項目",
+         "説明"
+        ],
+        "rows": [
+         [
+          "LiveSnapshot",
+          "FetchedAt・FromNetwork・Kernels・Cycles・Errors",
+          "取得時刻・ネットワークから取ったか・各一覧・失敗の理由"
+         ],
+         [
+          "KernelRelease",
+          "Moniker・Version・IsEol・Date",
+          "releases.json の moniker・version・iseol・released.isodate"
+         ],
+         [
+          "EolCycle",
+          "Product・Cycle・Codename・ReleaseDate・Eol・Latest・Lts",
+          "endoflife.date の 1 サイクル。eol は日付か true/false を文字列で"
+         ]
+        ],
+        "widths": [
+         "28mm",
+         "64mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "控え (LiveSnapshotData) は 2026-10-09 取得のカーネル 9 件 (mainline 7.3-rc6・stable 7.2.9・longterm 6.18.55/6.12.112/6.6.158/6.1.189/5.15.222/5.10.271・linux-next) とサイクル 172 件。tests の --capture で作り直す (手で直さない)。"
+      }
+     ]
+    },
+    {
+     "title": "台本のデータ型 (Content/Models.cs)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "型",
+         "項目",
+         "説明"
+        ],
+        "rows": [
+         [
+          "Beat",
+          "Scene・Speaker・Text",
+          "1 コマ"
+         ],
+         [
+          "QuizQuestion",
+          "Question・Choices[]・Answer・Explanation",
+          "Answer は Choices の添字"
+         ],
+         [
+          "Term",
+          "Word・Description・Stage",
+          "用語"
+         ],
+         [
+          "Stage",
+          "No・Title・MapName・Phase・Goal・Beats・Quiz・Terms",
+          "1 ステージ"
+         ],
+         [
+          "Phase",
+          "Boot・Kernel・Io・Isolation・Distro",
+          "地方 (起動・カーネル・入出力・隔離・ディストリ)"
+         ]
+        ],
+        "widths": [
+         "28mm",
+         "60mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "台本は 9 ステージ・57 コマ・27 問・41 語。話し手はペン先生・カーネル・スケジューラ・MMU・systemd ほか (名札の色: ペン先生 白・カーネル 黄・スケジューラ 橙・MMU 水色・systemd 緑・その他 桃)。"
+      }
+     ]
+    },
+    {
+     "title": "差し込み値 (LabFacts)",
+     "blocks": [
+      {
+       "p": "台詞の {key} に入る値 (控えのラボと控えの最新情報で計算)。代表は Ubuntu、RPM 系の話は AlmaLinux (無ければ Ubuntu 以外の rpm のディストリ)。実験の値は代表 → 結果のある最初のディストリの順に探す。"
+      },
+      {
+       "table": {
+        "head": [
+         "キー",
+         "控えで差し込まれる値"
+        ],
+        "rows": [
+         [
+          "alma.glibc",
+          "2.34"
+         ],
+         [
+          "alma.name",
+          "AlmaLinux 9.8 (Olive Jaguar)"
+         ],
+         [
+          "alma.pkg",
+          "330"
+         ],
+         [
+          "alma.systemd",
+          "252"
+         ],
+         [
+          "caps.nobody",
+          "0"
+         ],
+         [
+          "caps.root",
+          "41"
+         ],
+         [
+          "cfgcount",
+          "2176"
+         ],
+         [
+          "cg.ctrl",
+          "cpuset・cpu・io・memory・hugetlb・pids・rdma"
+         ],
+         [
+          "cmdline.initrd",
+          "initrd=\\initrd.img"
+         ],
+         [
+          "cpus",
+          "4"
+         ],
+         [
+          "distros",
+          "4"
+         ],
+         [
+          "fork.first",
+          "1479"
+         ],
+         [
+          "fork.parent",
+          "1478"
+         ],
+         [
+          "fs.list",
+          "ext3・ext4・ext2・squashfs・vfat・fuseblk"
+         ],
+         [
+          "heap.addr",
+          "0x5b13c13e6234"
+         ],
+         [
+          "heap.off",
+          "0x234"
+         ],
+         [
+          "heap.split",
+          "182・79・9・486"
+         ],
+         [
+          "hz",
+          "250"
+         ],
+         [
+          "kernel",
+          "6.18.33.2-microsoft-standard-WSL2"
+         ],
+         [
+          "lsm",
+          "なし"
+         ],
+         [
+          "mainline",
+          "7.3-rc6"
+         ],
+         [
+          "maps.count",
+          "48"
+         ],
+         [
+          "mem.cached",
+          "620"
+         ],
+         [
+          "modcount",
+          "13"
+         ],
+         [
+          "mounts",
+          "tmpfs 18・overlay 4・ext4 2・9p 2"
+         ],
+         [
+          "net.cc",
+          "cubic"
+         ],
+         [
+          "net.ccavail",
+          "reno cubic"
+         ],
+         [
+          "net.ifaces",
+          "lo・eth0"
+         ],
+         [
+          "net.listen",
+          "14"
+         ],
+         [
+          "nice.expect",
+          "90.3"
+         ],
+         [
+          "nice.other",
+          "10.2"
+         ],
+         [
+          "nice.share",
+          "89.8"
+         ],
+         [
+          "ns.count",
+          "8"
+         ],
+         [
+          "oom.high",
+          "1000"
+         ],
+         [
+          "pagesize",
+          "4096"
+         ],
+         [
+          "pid1note",
+          "WSL で systemd を有効にしていない OracleLinux_9_1 では、WSL 独自の init が PID 1 だった。"
+         ],
+         [
+          "pidns.inner",
+          "1"
+         ],
+         [
+          "pidns.innerprocs",
+          "4"
+         ],
+         [
+          "pidns.outerprocs",
+          "46"
+         ],
+         [
+          "rootfs",
+          "ext4"
+         ],
+         [
+          "rustnote",
+          "Ubuntu 26.04.1 LTS の ls は /usr/lib/cargo/bin/coreutils にあった。Rust で書き直された coreutils じゃ。"
+         ],
+         [
+          "sc.self",
+          "0 (read)"
+         ],
+         [
+          "sc.sleep",
+          "230 (clock_nanosleep)"
+         ],
+         [
+          "sc.wait",
+          "61 (wait4)"
+         ],
+         [
+          "stable",
+          "7.2.9"
+         ],
+         [
+          "states",
+          "S が 44・R が 2"
+         ],
+         [
+          "ubuntu.boot",
+          "Startup finished in 8.423s (userspace)"
+         ],
+         [
+          "ubuntu.glibc",
+          "2.43"
+         ],
+         [
+          "ubuntu.pkg",
+          "754"
+         ],
+         [
+          "ubuntu.systemd",
+          "259"
+         ]
+        ],
+        "widths": [
+         "40mm",
+         ""
+        ]
+       }
+      }
+     ],
+     "break": true
+    },
+    {
+     "title": "知識データ (Knowledge)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "データ",
+         "内容"
+        ],
+        "rows": [
+         [
+          "Capabilities.Names / Decode",
+          "ケーパビリティ 41 個の名前と、CapEff の 16 進から名前への分解"
+         ],
+         [
+          "Syscalls.X86_64",
+          "0 read・1 write・2 open・3 close・9 mmap・39 getpid・56 clone・57 fork・58 vfork・59 execve・60 exit・61 wait4・62 kill・230 clock_nanosleep・231 exit_group・257 openat・322 execveat・435 clone3"
+         ],
+         [
+          "KernelFacts.Features",
+          "3.13 nftables 〜 7.2 キャッシュを意識したスケジューリングまで 12 件 (版・名前・説明・出典)"
+         ],
+         [
+          "KernelFacts.Namespaces",
+          "mnt・uts・ipc・pid・net・user・cgroup・time (フラグ・入った版・隔離するもの)"
+         ],
+         [
+          "KernelFacts.ProcessStates",
+          "R・S・D・Z・T・t・X・I の意味"
+         ],
+         [
+          "KernelFacts.NiceWeights",
+          "nice -20〜19 の重み (nice 0 = 1024)。Share = 自分の重み ÷ 重みの合計"
+         ],
+         [
+          "KernelFacts.LongTerm",
+          "LTS 6.18・6.12・6.6・6.1・5.15・5.10 の公開日と予定 EOL"
+         ],
+         [
+          "KernelFacts.InitCandidates",
+          "/init → init= → /sbin/init → /etc/init → /bin/init → /bin/sh"
+         ],
+         [
+          "PageTable",
+          "x86_64 の 4 段ページテーブルでのアドレス分解 (Decompose/Compose)・ページ数"
+         ],
+         [
+          "DistroCatalog",
+          "10 ディストリ (機能説明書の付録 C)。Unverified の項目は画面で ?。FamilyOf は os-release の ID と ID_LIKE から系統を推定"
+         ]
+        ],
+        "widths": [
+         "44mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "パレットと効果音",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "番号",
+         "名前",
+         "色 (ARGB)"
+        ],
+        "rows": [
+         [
+          "0",
+          "Black",
+          "#000000"
+         ],
+         [
+          "1",
+          "Navy",
+          "#1D2B53"
+         ],
+         [
+          "2",
+          "Plum",
+          "#7E2553"
+         ],
+         [
+          "3",
+          "Forest",
+          "#008751"
+         ],
+         [
+          "4",
+          "Brown",
+          "#AB5236"
+         ],
+         [
+          "5",
+          "Slate",
+          "#5F574F"
+         ],
+         [
+          "6",
+          "Silver",
+          "#C2C3C7"
+         ],
+         [
+          "7",
+          "White",
+          "#FFF1E8"
+         ],
+         [
+          "8",
+          "Red",
+          "#FF004D"
+         ],
+         [
+          "9",
+          "Orange",
+          "#FFA300"
+         ],
+         [
+          "a",
+          "Yellow",
+          "#FFEC27"
+         ],
+         [
+          "b",
+          "Green",
+          "#00E436"
+         ],
+         [
+          "c",
+          "Sky",
+          "#29ADFF"
+         ],
+         [
+          "d",
+          "Lavender",
+          "#83769C"
+         ],
+         [
+          "e",
+          "Pink",
+          "#FF77A8"
+         ],
+         [
+          "f",
+          "Peach",
+          "#FFCCAA"
+         ]
+        ],
+        "widths": [
+         "14mm",
+         "30mm",
+         ""
+        ]
+       }
+      },
+      {
+       "table": {
+        "head": [
+         "音",
+         "波形",
+         "鳴る場面"
+        ],
+        "rows": [
+         [
+          "Blip",
+          "880Hz 0.03 秒",
+          "台詞を 4 文字出すごと・コマ送り・クイズの次の問題"
+         ],
+         [
+          "Select",
+          "660Hz 0.04 秒",
+          "カーソル移動・タブ切替・1 コマもどる・自動再生の切替"
+         ],
+         [
+          "Confirm",
+          "784→1046Hz",
+          "決定・ステージ出発・診断/実験の開始・画面保存の成功"
+         ],
+         [
+          "Correct",
+          "784→988→1318Hz",
+          "クイズ正解・診断/実験の完了"
+         ],
+         [
+          "Wrong",
+          "196→147Hz",
+          "クイズ不正解・鍵の掛かったステージ・画面保存の失敗"
+         ],
+         [
+          "Clear",
+          "523→659→784→1046Hz",
+          "結果画面 (ステージクリア)"
+         ]
+        ],
+        "widths": [
+         "24mm",
+         "40mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "ドット絵 (SpriteBank) は 27 枚 (penguin・penguin2・chip・ram・disk・shield・cube・ghost・hero・hero2・hakase・robot・person・box・file・db・pc・gear・cloud・stamp・coin・lock・bank・star・tree・house・app)。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "外部インターフェース",
+   "sections": [
+    {
+     "title": "コマンドライン",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "コマンド",
+         "動作"
+        ],
+        "rows": [
+         [
+          "LinuxQuest.exe",
+          "通常起動 (最新情報は控えで始める)"
+         ],
+         [
+          "LinuxQuest.exe --shots <フォルダー>",
+          "控えと仮の進み具合 (STAGE 1〜4 クリア) で 72 画面を 2 倍 PNG に書き出して終了。WSL もネットワークも使わない"
+         ],
+         [
+          "dotnet run --project tests\\LinuxQuest.Tests",
+          "全テスト (57 件)"
+         ],
+         [
+          "… -- --filter <文字列>",
+          "名前に文字列を含むテストだけ"
+         ],
+         [
+          "… -- --capture <リポジトリのルート>",
+          "この PC の WSL を全部診断・全実験し lab-snapshot.json を、kernel.org と endoflife.date を取って LiveSnapshotData.cs を作り直す (ホスト名は残さない)"
+         ],
+         [
+          "… -- --make-icon <パス>",
+          "アイコンを書き出す"
+         ]
+        ],
+        "widths": [
+         "70mm",
+         ""
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "WSL (wsl.exe)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "呼び出し",
+         "用途",
+         "文字コード・制限"
+        ],
+        "rows": [
+         [
+          "wsl.exe -l -q",
+          "ディストリの一覧",
+          "出力 UTF-16LE・20 秒"
+         ],
+         [
+          "wsl.exe -d <名前> -u root -- sh -s",
+          "診断・実験",
+          "入力 LF・BOM なし UTF-8。診断 90 秒・実験 60 秒"
+         ]
+        ],
+        "widths": [
+         "58mm",
+         "40mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "ディストリの中で使う主なコマンド: cat・grep・awk・sed・tr・cut・sort・uniq・head・wc・ls・readlink・stat・getconf・uname・ldd・systemctl・systemd-analyze・dpkg-query・rpm・pacman・apk・getenforce・zcat・dmesg・hostname・taskset・nice・kill・sleep・unshare・su。"
+      }
+     ]
+    },
+    {
+     "title": "Web API",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "URL",
+         "メソッド",
+         "使う項目"
+        ],
+        "rows": [
+         [
+          "https://www.kernel.org/releases.json",
+          "GET",
+          "releases[].moniker・version・iseol・released.isodate"
+         ],
+         [
+          "https://endoflife.date/api/<製品>.json",
+          "GET",
+          "[].cycle・codename・releaseDate・eol・latest・lts (製品: ubuntu・debian・fedora・rhel・almalinux・rocky-linux・opensuse・alpine-linux)"
+         ]
+        ],
+        "widths": [
+         "66mm",
+         "16mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "取得は最新情報の画面で Enter (またはクリック) を押したときと tests の --capture だけ。図鑑の O キーは出典 URL を既定のブラウザーで開く。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "処理仕様",
+   "sections": [
+    {
+     "title": "診断結果の読み取り (ProbeResult)",
+     "blocks": [
+      {
+       "items": [
+        [
+         "IsWslKernel / KernelVersion",
+         "リリース名に microsoft を含むか (大文字小文字を区別しない) / 先頭の 主.副"
+        ],
+        [
+         "Pid1IsSystemd",
+         "pid1 が systemd、または pid1.exe が /systemd で終わる"
+        ],
+        [
+         "Libc",
+         "ldd --version の 1 行目に musl があれば musl、それ以外は glibc とし、最後の語を版とする"
+        ],
+        [
+         "PackageCount",
+         "pkg.count の 数 と 道具名"
+        ],
+        [
+         "RustCoreutils",
+         "coreutils (ls の実体) のパスに /cargo/ を含むか (Rust 製の uutils)"
+        ],
+        [
+         "ProcessStates / MountTypes",
+         "「文字:数」の並びを辞書に"
+        ],
+        [
+         "KernelConfig / ConfigOn",
+         "cfg の CONFIG_X=値 を読む"
+        ],
+        [
+         "CurrentSyscall",
+         "syscall.self の先頭の数"
+        ],
+        [
+         "Maps / MemoryMap.Kind",
+         "範囲・権限・名前。[heap]・[stack]・[vdso]・vvar・vsyscall・無名・共有ライブラリ (.so/ld-linux)・プログラム本体 (コード/データ) に分類"
+        ],
+        [
+         "BootLog / MemKb",
+         "dmesg の [秒] と本文 / meminfo の kB"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "実験の読み解き (ExperimentReader)",
+     "blocks": [
+      {
+       "items": [
+        [
+         "Fork",
+         "parent と child の PID・親 PID"
+        ],
+        [
+         "Syscall",
+         "self の番号群・waiting_parent・sleeping"
+        ],
+        [
+         "Nice",
+         "nice0_ns ÷ (nice0_ns + nice10_ns) を実測の取り分、重みの比 1024 ÷ (1024 + 110) = 約 90.3% を理論値とする。Gap = 差のポイント"
+        ],
+        [
+         "PidNs",
+         "外と中の PID・プロセス数"
+        ],
+        [
+         "Caps",
+         "root と nobody の CapEff を名前に分解"
+        ],
+        [
+         "Maps / Oom",
+         "map 行を MemoryMap に / PID・名前・score・adj"
+        ],
+        [
+         "Error",
+         "error= があれば失敗"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "最新情報の処理",
+     "blocks": [
+      {
+       "items": [
+        [
+         "ParseKernelOrg / ParseEndOfLife",
+         "JsonDocument で読む。eol などは文字列・数値・真偽値をそのまま文字列にする"
+        ],
+        [
+         "IsSupported",
+         "eol が \"false\" か、今日以降の日付ならサポート中"
+        ],
+        [
+         "CurrentOf",
+         "サポート中のサイクルのうち ReleaseDate が最も新しいもの"
+        ],
+        [
+         "変化の判定",
+         "図鑑の現行版 (調査時) が取得したサイクル・latest と前方一致しなければ橙"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "ゲームの規則",
+     "blocks": [
+      {
+       "items": [
+        [
+         "解放",
+         "STAGE 1 は最初から、それ以降は前のステージをクリアすると選べる"
+        ],
+        [
+         "採点",
+         "1 回目 150 点、2 回目 50 点、3 回目 0 点。★ = 一発正解数 × 3 ÷ 問題数"
+        ],
+        [
+         "自動再生",
+         "全文表示後 2.6 秒で次へ"
+        ],
+        [
+         "ラボの切替",
+         "控え表示中に診断すると、この PC の結果だけの一式に作り直す (控えに重ねない)"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "非機能",
+   "sections": [
+    {
+     "title": "性能・信頼性・セキュリティ",
+     "blocks": [
+      {
+       "items": [
+        [
+         "性能",
+         "約 60fps で描画。差し込み値はキャッシュ。WSL・HTTP の処理は別スレッドで行う"
+        ],
+        [
+         "読むだけ",
+         "診断は書き込みをしない (テストで確認)。実験は一時的な名前空間 (unshare)・CPU 負荷 (2 秒)・自分の子の oom_score_adj だけを変え、終われば消える"
+        ],
+        [
+         "権限",
+         "Windows の管理者権限は不要。WSL の中は root で実行"
+        ],
+        [
+         "通信",
+         "ネットワークに出るのは最新情報の取得 (と図鑑の O でブラウザーを開くとき) だけ。送る情報は無い (GET のみ)"
+        ],
+        [
+         "秘密情報",
+         "パスワード・トークンは扱わない。控えにホスト名を残さない (テストで確認)"
+        ],
+        [
+         "エラー処理",
+         "保存データの読み書き失敗は握りつぶして続行。HTTP の失敗は控えで補い理由を表示。値の欠けは「(未取得)」"
+        ],
+        [
+         "ログ",
+         "ログファイルは出さない"
+        ]
+       ],
+       "head": "観点"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "設定",
+   "sections": [
+    {
+     "title": "設定項目",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "項目",
+         "保存先",
+         "既定",
+         "変え方"
+        ],
+        "rows": [
+         [
+          "消音",
+          "progress.json Muted",
+          "false",
+          "M キー"
+         ],
+         [
+          "文字の速さ",
+          "progress.json TextSpeed",
+          "40 文字/秒",
+          "+ / -"
+         ],
+         [
+          "全画面",
+          "保存しない",
+          "ウィンドウ",
+          "F11"
+         ],
+         [
+          "HTTP のタイムアウト",
+          "コード固定",
+          "15 秒",
+          "変更不可"
+         ],
+         [
+          "保存先",
+          "固定",
+          "%APPDATA%\\LinuxQuest・ピクチャ\\LinuxQuest",
+          "変更不可"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "40mm",
+         "40mm",
+         ""
+        ]
+       }
+      },
+      {
+       "p": "設定ファイル・接続文字列は無い。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ビルド・配置・運用",
+   "sections": [
+    {
+     "title": "手順",
+     "blocks": [
+      {
+       "items": [
+        [
+         "ビルド",
+         "dotnet build LinuxQuest.slnx"
+        ],
+        [
+         "発行",
+         "dotnet publish src\\LinuxQuest.App -c Release -o dist (起動.cmd が自動で行う)"
+        ],
+        [
+         "起動",
+         "起動.cmd またはデスクトップのショートカット「リナックスクエスト」"
+        ],
+        [
+         "控えの作り直し",
+         "dotnet run --project tests\\LinuxQuest.Tests -- --capture ."
+        ],
+        [
+         "画面の書き出し",
+         "dist\\LinuxQuest.exe --shots <フォルダー>"
+        ],
+        [
+         "バックアップ",
+         "%APPDATA%\\LinuxQuest の 2 ファイル"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "テスト",
+   "sections": [
+    {
+     "title": "テストの種類と件数",
+     "blocks": [
+      {
+       "p": "自前のテストランナー (tests/LinuxQuest.Tests) で 57 件。実行は dotnet run --project tests\\LinuxQuest.Tests。「実機で…」の 3 件はこの PC の WSL で診断と実験を本当に流す結合テストで、WSL が無ければ省略する。"
+      },
+      {
+       "table": {
+        "head": [
+         "クラス (件数)",
+         "テスト名"
+        ],
+        "rows": [
+         [
+          "AppTests (20)",
+          "すべての台詞が会話窓3行に収まる_控え / _空のラボ、クイズと用語が枠に収まる、台本の場面と描画関数が一対一、控えのデータで全場面を描ける、データが空でも全場面を描ける、台詞は1回目で全文2回目で次へ、最後のコマの次はクイズ_クイズの後は結果、マップは9ステージで鍵のかかった所には入れない、タイトルから各画面へ、図鑑とディストリ図鑑を行き来できる、ラボの全タブを描ける_控えでも空でも、ラボの比較表は控えの全ディストリを並べる、実験の要約、ラボの結果を反映すると控えから切り替わる、最新情報の画面を描ける、実機で診断スクリプトが最後まで流れる、実機でniceの取り分が重みの比に近い、実機でPID名前空間の中はPID1、自動撮影で全画面を保存する"
+         ],
+         [
+          "CoreTests (37)",
+          "ステージは1から9まで連番、地方は起動から順に進む、各ステージに5コマ以上とクイズ3問と用語がある、クイズの正解番号と選択肢、用語は重複しない、話し手は決まった顔ぶれ、控えでも空のラボでも差し込みがすべて解決される、空のラボでは未取得と出る、控えに4つのディストリの実測がある、控えにホスト名を残さない、控えの実験はすべてそろっている、控えの実験結果は理屈どおり、結果を重ねると実験は残る、保存して読み戻せる、基本の値、状態とマウントと設定、statusとschedとsyscall、メモリ地図と起動ログとメモリ量、musl_と_systemd_でない場合、メモリ地図の種類、wslの一覧はUTF16の空白とdockerを除く、スクリプトはLF改行にそろえる、診断スクリプトは書き込みをしない、ケーパビリティは41個で番号どおりに読める、システムコール番号、nice値の重みと取り分、ページテーブルの分解と組み立て、名前空間は8種類、ディストリ図鑑の整合、os_release_から系統を推定、機能の版はすべて出典つき、kernelorg_のJSONを読む、endoflife_のJSONを読む_eolは日付でも真偽値でも、控えの最新情報、控えのCSharp書き出し、採点と星と解放、ドット絵はすべて読める"
+         ]
+        ],
+        "widths": [
+         "30mm",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "制約事項・既知の課題",
+   "sections": [
+    {
+     "title": "制約事項",
+     "blocks": [
+      {
+       "ul": [
+        "WSL2 のディストリはカーネルを共有するため、ディストリ本来のカーネル (例: Ubuntu 26.04 の 7.0) ではなく WSL のカーネルを測ることになる。",
+        "最新情報の取得結果は保存しないため、起動するたびに控えから始まる。",
+        "ディストリ図鑑は 2026-10-09 時点の調査内容で、出典を確かめられなかった項目は ? 付きの一般的な既定値である。",
+        "ラボの左の一覧は 10 件、比較タブは 4 ディストリまで。本文の 1 行は幅で … 切りする。",
+        "止まっているディストリを調べると起動する。ステージの途中経過は保存しない。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "既知の課題 (コードから確認したもの)",
+     "blocks": [
+      {
+       "ul": [
+        "実験の「(root)」表示は NeedsRoot の印だけで、実際にはすべての実験を root で流す。",
+        "クイズの選択肢の並びは TickCount を種にするため毎回変わる (自動撮影では固定)。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ソースファイル一覧",
+   "sections": [
+    {
+     "title": "ファイルごとの役割",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "行数",
+         "役割"
+        ],
+        "rows": [
+         [
+          "src/LinuxQuest.App/Art/StageArt.S1.cs",
+          "210",
+          "STAGE 1 の描画"
+         ],
+         [
+          "src/LinuxQuest.App/Art/StageArt.S2.cs",
+          "301",
+          "STAGE 2〜3 の描画"
+         ],
+         [
+          "src/LinuxQuest.App/Art/StageArt.S4.cs",
+          "316",
+          "STAGE 4〜5 の描画"
+         ],
+         [
+          "src/LinuxQuest.App/Art/StageArt.S6.cs",
+          "365",
+          "STAGE 6〜8 の描画"
+         ],
+         [
+          "src/LinuxQuest.App/Art/StageArt.S9.cs",
+          "233",
+          "STAGE 9 の描画"
+         ],
+         [
+          "src/LinuxQuest.App/Art/StageArt.cs",
+          "170",
+          "場面 ID → 描画関数の表"
+         ],
+         [
+          "src/LinuxQuest.App/Engine/Game.cs",
+          "153",
+          "Scene の基底と Game (画面切替・ラボと最新情報の反映)"
+         ],
+         [
+          "src/LinuxQuest.App/Engine/PixelCanvas.cs",
+          "411",
+          "キャンバスと描画部品"
+         ],
+         [
+          "src/LinuxQuest.App/Engine/Sfx.cs",
+          "96",
+          "効果音"
+         ],
+         [
+          "src/LinuxQuest.App/Engine/Ui.cs",
+          "104",
+          "会話窓・見出し帯・操作説明"
+         ],
+         [
+          "src/LinuxQuest.App/GameForm.cs",
+          "200",
+          "ウィンドウ・拡大描画・キー/マウス・全画面・画面保存"
+         ],
+         [
+          "src/LinuxQuest.App/LinuxQuest.App.csproj",
+          "20",
+          "WinForms アプリのプロジェクト (Version 1.0.0)"
+         ],
+         [
+          "src/LinuxQuest.App/Program.cs",
+          "32",
+          "起動・--shots"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/DistroBookScene.cs",
+          "84",
+          "ディストリ図鑑"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/GlossaryScene.cs",
+          "112",
+          "用語ずかん"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/LabScene.cs",
+          "430",
+          "実機ラボ (7 タブ)"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/LatestScene.cs",
+          "127",
+          "最新情報"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/MapScene.cs",
+          "174",
+          "ワールドマップ"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/QuizScene.cs",
+          "178",
+          "クイズ"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/ResultScene.cs",
+          "74",
+          "結果"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/StageScene.cs",
+          "136",
+          "ステージ"
+         ],
+         [
+          "src/LinuxQuest.App/Scenes/TitleScene.cs",
+          "126",
+          "タイトル"
+         ],
+         [
+          "src/LinuxQuest.App/Shots.cs",
+          "88",
+          "自動撮影 (72 画面)"
+         ],
+         [
+          "src/LinuxQuest.Core/Content/LabFacts.cs",
+          "145",
+          "差し込み値の計算"
+         ],
+         [
+          "src/LinuxQuest.Core/Content/Models.cs",
+          "47",
+          "台本のデータ型"
+         ],
+         [
+          "src/LinuxQuest.Core/Content/StageCatalog.cs",
+          "299",
+          "9 ステージの台本"
+         ],
+         [
+          "src/LinuxQuest.Core/Data/lab-snapshot.json",
+          "894",
+          "作者の PC の WSL の控え"
+         ],
+         [
+          "src/LinuxQuest.Core/Game/GameProgress.cs",
+          "96",
+          "進み具合と採点"
+         ],
+         [
+          "src/LinuxQuest.Core/Knowledge/DistroCatalog.cs",
+          "107",
+          "ディストリ図鑑のデータ"
+         ],
+         [
+          "src/LinuxQuest.Core/Knowledge/KernelFacts.cs",
+          "161",
+          "ケーパビリティ・syscall・機能・名前空間・nice の重み・ページテーブル"
+         ],
+         [
+          "src/LinuxQuest.Core/Lab/ExperimentReader.cs",
+          "77",
+          "実験の読み解き"
+         ],
+         [
+          "src/LinuxQuest.Core/Lab/LabSnapshot.cs",
+          "118",
+          "結果一式・保存/読込・診断と実験の実行"
+         ],
+         [
+          "src/LinuxQuest.Core/Lab/ProbeResult.cs",
+          "224",
+          "診断結果の読み取り・メモリ地図"
+         ],
+         [
+          "src/LinuxQuest.Core/Lab/ProbeScript.cs",
+          "129",
+          "診断スクリプトと実験 8 種"
+         ],
+         [
+          "src/LinuxQuest.Core/Lab/WslRunner.cs",
+          "101",
+          "wsl.exe の実行"
+         ],
+         [
+          "src/LinuxQuest.Core/LinuxQuest.Core.csproj",
+          "14",
+          "中核ライブラリ (控えを埋め込みリソースに)"
+         ],
+         [
+          "src/LinuxQuest.Core/Live/LiveData.cs",
+          "133",
+          "最新情報の型・JSON の読み取り・取得 (LiveFetcher)"
+         ],
+         [
+          "src/LinuxQuest.Core/Live/LiveSnapshotData.cs",
+          "199",
+          "最新情報の控え (2026-10-09)"
+         ],
+         [
+          "src/LinuxQuest.Core/Live/LiveSnapshotWriter.cs",
+          "37",
+          "控えを C# のソースとして書き出す"
+         ],
+         [
+          "src/LinuxQuest.Core/Pixel/Sprites.cs",
+          "412",
+          "パレットとドット絵"
+         ],
+         [
+          "tests/LinuxQuest.Tests/AppTests.cs",
+          "329",
+          "画面・描画・結合のテスト (20)"
+         ],
+         [
+          "tests/LinuxQuest.Tests/CoreTests.cs",
+          "483",
+          "台本・読み取り・控え・最新情報のテスト (37)"
+         ],
+         [
+          "tests/LinuxQuest.Tests/IconMaker.cs",
+          "71",
+          "アイコンの生成"
+         ],
+         [
+          "tests/LinuxQuest.Tests/LinuxQuest.Tests.csproj",
+          "17",
+          "テストランナーのプロジェクト"
+         ],
+         [
+          "tests/LinuxQuest.Tests/Program.cs",
+          "64",
+          "テストの起動・--capture・--make-icon"
+         ],
+         [
+          "tests/LinuxQuest.Tests/TestRunner.cs",
+          "86",
+          "自前のテストランナー"
+         ]
+        ],
+        "widths": [
+         "78mm",
+         "13mm",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "appendix": true
+  },
+  {
+   "title": "メッセージ一覧",
+   "sections": [
+    {
+     "title": "画面に出る主なメッセージ",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面",
+         "メッセージ",
+         "条件"
+        ],
+        "rows": [
+         [
+          "クイズ",
+          "↑↓ で選んで Enter。数字キー 1〜3 でも答えられるぞ。",
+          "未回答"
+         ],
+         [
+          "クイズ",
+          "ざんねん… もう一度えらんでみよう。",
+          "誤答"
+         ],
+         [
+          "結果",
+          "全ステージ制覇! 総得点 n。カーネルとディストリの旅はこれでおしまいじゃ。",
+          "STAGE 9"
+         ],
+         [
+          "ディストリ図鑑",
+          "橙の ? = 出典未確認の一般的な既定値",
+          "常に"
+         ],
+         [
+          "ラボ",
+          "機能説明書 9.4 の各表示",
+          "診断・実験"
+         ],
+         [
+          "最新情報",
+          "機能説明書 10.2 の各表示",
+          "取得"
+         ]
+        ],
+        "widths": [
+         "24mm",
+         "80mm",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "appendix": true
+  }
+ ]
+}
